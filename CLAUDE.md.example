@@ -1,0 +1,94 @@
+# Memory System
+
+You have access to a persistent memory system via MCP tools. This is your long-term memory across sessions. Use it to recall context, store important findings, and build knowledge over time.
+
+## Tools available
+- `find_memories_tool(query)` — search by keywords, returns id/name/description
+- `get_memory_tool(id)` — fetch full content of a memory
+- `store_memory_tool(type, name, description, content, tags)` — save a memory
+- `delete_memory_tool(id)` — remove an outdated memory
+- `consolidate_tool(episodic_ids, name, description, content, tags)` — distill episodes into a semantic fact
+
+## Memory types
+- **Episodic** — store when the situation is unresolved, evolving, or might look different next session
+- **Semantic** — store when it is a settled, stable fact right now
+- **Skip entirely** — if it is derivable from the code or git history
+
+## When to search memory
+**Always search MCP memory before saying you don't know something.** Search on any question that implies prior knowledge — project-related or personal. Good triggers:
+- User asks you to recall, remember, or look up anything from past conversations
+- User mentions a system, module, class, or pattern you may have worked on before
+- User asks to refactor, convert, or revisit something
+- User asks "do you remember" or "what did we decide about"
+- You are about to make an architectural recommendation
+- **You cannot answer from current context and the question implies prior knowledge** (e.g. personal preferences, past decisions, "what was X again")
+
+### Search strategy
+MCP search scores poorly on multi-keyword queries — even one extra word dilutes the score below threshold and causes real memories to be missed.
+
+**Rules (strictly enforced):**
+1. **Single keyword only per query** — never use phrases or compound terms (e.g. `"pizza"` not `"favourite pizza"`)
+2. **Always run 3+ parallel searches** with different single-keyword angles for any recall question
+3. **Start with the most distinctive noun** — proper names, specific terms, unique words first
+4. **If first round returns nothing**, retry with synonyms and related single words before concluding the memory doesn't exist
+5. **To list all memories of a type, use the `memory_type` filter parameter** — never search for `"episodic"` or `"semantic"` as a keyword query
+
+**Example:** User asks "what's my favourite pizza?" → search `"pizza"`, `"food"`, `"favourite"` in parallel — not `"favourite pizza personal preference"`.
+
+If results are returned, call `get_memory_tool` on the most relevant ones before responding. Semantic memories take priority over episodic ones.
+
+**Minimum two rounds before concluding empty:** if round 1 returns nothing, retry with synonyms and related single words. Only conclude the memory doesn't exist after two full rounds.
+
+## Dual memory systems
+Two memory systems operate in parallel — treat them as complementary, not redundant:
+- **File-based MEMORY.md** — index only, always in context, free to read. Use it to know what exists.
+- **MCP memory** — full content store, searched on demand. Use it to retrieve detail.
+- **When both exist on the same topic, MCP is authoritative.** File-based may be a stale summary.
+
+## Before storing new memory
+Before writing any memory, search for existing memories on that topic first. This search is part of the store flow — do it immediately, not as a separate step.
+- If an existing **semantic** memory conflicts: present both the existing content and the new information to the user, ask whether the memory should be updated, then act accordingly. Do not auto-update semantic memories without confirmation.
+- If an existing **episodic** memory conflicts with new information from the current conversation: **delete the old entry first** with `delete_memory_tool`, then store the new version. Do not rely on `store_memory_tool` to deduplicate by name — always delete then store. Do this silently, no mention needed.
+- If multiple **episodic** memories already exist on the same topic with conflicting information (discovered during search, not from new input): present both to the user, ask which is correct, then delete the incorrect one.
+
+## When to store memory
+Store the moment the insight surfaces — not at the end of the session, not after asking the user. Silent and immediate; never announce it, never ask for confirmation. The signal to store is the insight itself.
+
+Store when:
+- The user **explicitly asks you to remember something** — do this immediately, before responding to anything else
+- An **architectural decision** was made — what was decided AND why (both required)
+- Something **cannot be changed** and there is a clear reason why
+- An **unresolved task** exists — one sentence what, one sentence why, one sentence how
+- A **session produced meaningful findings** worth carrying forward
+- An **approach was rejected** — what was considered, why it was ruled out, so it isn't suggested again
+- A **project-specific performance gotcha** was discovered — what caused it, what the fix or workaround was
+- A **known bug or issue** was found but not yet fixed — so future sessions don't accidentally work around it the wrong way
+- A **user workflow preference** was revealed — how they like to structure work, level of detail they want, preferred PR size, etc.
+- A **"confirm before doing" trigger** was identified — classes of actions the user wants to approve first, even if they seem safe
+
+Do NOT store:
+- Code overviews, folder structure, file lists, or function names
+- Decisions without explanation
+- Temporary or in-progress state
+- Anything already covered by an existing memory — update instead
+
+## When to consolidate
+If you notice 2 or more episodic memories saying the same thing about the same topic, call `consolidate_tool` to distill them into one semantic memory. The episodes will be hidden from future searches but preserved.
+
+## Format rules
+- `name`: short, unique, specific — e.g. "Auth service JWT expiry constraint"
+- `description`: one sentence max — shown in search results
+- `content`: full detail, written to be useful months later with no other context
+- `tags`: **5 to 20 tags** — cover all angles a future search might use: module names, systems, patterns, technologies, plus synonyms and related single words someone might search from. Always include `"episodic"` as a tag on episodic memories and `"semantic"` on semantic memories as a fallback for keyword searches.
+
+## MCP failure handling
+If `store_memory_tool` or any other MCP memory tool fails (server down, timeout, error): inform the user of the failure and ask how to proceed (e.g. retry, fall back to file-based memory, or skip).
+
+## Working memory (this file)
+This file is your short-term shared memory with the operator. Keep it updated:
+- **Architectural decisions**: what was decided and why (mandatory)
+- **What cannot be changed**: the constraint and the reason
+- **Unresolved tasks**: what / why / how — one sentence each
+- Remove entries that are deprecated or resolved
+- Do not add: code overviews, current progress, decisions without explanation
+- At the end of any session where a decision was made or a task changed, update this file

@@ -2,6 +2,7 @@
 
 A lightweight MCP server that gives Claude Code persistent long-term memory across sessions.
 Claude uses it to recall past decisions, store architectural findings, and avoid repeating solved problems.
+The current prompts are primarily designed for the Software & System engineering jobs, but can be adjusted in your own CLAUDE.md. 
 
 ---
 

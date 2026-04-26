@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from mcp.server.fastmcp import FastMCP
-from storage import init_db, store_memory, get_memory, find_memories, delete_memory, consolidate
+from storage import init_db, store_memory, get_memory, find_memories, delete_memory, consolidate, get_consolidation_candidates
 from models import Memory, MemoryType
 
 # Initialize DB on startup
@@ -35,18 +35,35 @@ def find_memories_tool(query: str, memory_type: str = "") -> str:
     results = find_memories(query, memory_type=mtype)
 
     if not results:
-        return f"No memories found for query: '{query}'"
+        output = f"No memories found for query: '{query}'"
+    else:
+        lines = [f"Found {len(results)} memory(s):\n"]
+        for m in results:
+            lines.append(f"[{m.type.value.upper()}] {m.name}")
+            lines.append(f"  id: {m.id}")
+            lines.append(f"  description: {m.description}")
+            lines.append(f"  tags: {', '.join(m.tags)}")
+            lines.append(f"  updated: {m.updated_at}")
+            lines.append("")
+        output = "\n".join(lines)
 
-    lines = [f"Found {len(results)} memory(s):\n"]
-    for m in results:
-        lines.append(f"[{m.type.value.upper()}] {m.name}")
-        lines.append(f"  id: {m.id}")
-        lines.append(f"  description: {m.description}")
-        lines.append(f"  tags: {', '.join(m.tags)}")
-        lines.append(f"  updated: {m.updated_at}")
-        lines.append("")
+    # Append consolidation candidates only on unfiltered (broad) searches
+    if not memory_type:
+        clusters = get_consolidation_candidates()
+        if clusters:
+            clines = ["\n---", "CONSOLIDATION CANDIDATES:"]
+            for i, cluster in enumerate(clusters, 1):
+                shared = set(cluster[0].tags)
+                for m in cluster[1:]:
+                    shared &= set(t.lower() for t in m.tags)
+                tag_preview = ", ".join(sorted(shared)[:5])
+                clines.append(f"\nCluster {i} ({len(cluster)} episodic memories, shared tags: {tag_preview}):")
+                for m in cluster:
+                    clines.append(f"  - {m.id}: \"{m.name}\"")
+            clines.append("\nConsider consolidating these into a semantic memory via consolidate_tool.")
+            output += "\n".join(clines)
 
-    return "\n".join(lines)
+    return output
 
 
 @mcp.tool()

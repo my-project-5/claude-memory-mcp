@@ -73,7 +73,9 @@ Do NOT store:
 - Anything already covered by an existing memory — update instead
 
 ## When to consolidate
-If you notice 2 or more episodic memories saying the same thing about the same topic, call `consolidate_tool` to distill them into one semantic memory. The episodes will be hidden from future searches but preserved.
+After calling `store_memory_tool` with type `episodic`, immediately call `find_memories_tool` with no `memory_type` filter, using the most distinctive tag of the memory you just stored as the query. If the response contains a `CONSOLIDATION CANDIDATES` block, consolidate the relevant cluster right away using `consolidate_tool` — while you still have full context to write a quality semantic memory. Do this silently; no need to announce it.
+
+The episodes will be hidden from future searches but preserved in the database.
 
 ## Format rules
 - `name`: short, unique, specific — e.g. "Auth service JWT expiry constraint"

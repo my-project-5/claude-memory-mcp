@@ -1,6 +1,7 @@
 import sqlite3
 import json
 import uuid
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -131,6 +132,53 @@ def delete_memory(memory_id: str) -> bool:
         cursor = conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
         conn.commit()
     return cursor.rowcount > 0
+
+
+def get_consolidation_candidates(min_shared_tags: int = 5, min_cluster_size: int = 3) -> list[list[Memory]]:
+    """
+    Find clusters of non-consolidated episodic memories that share enough tags
+    to be worth consolidating into a semantic memory.
+    Uses union-find on tag overlap: two memories are connected if they share >= min_shared_tags tags.
+    Returns clusters of size >= min_cluster_size.
+    """
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM memories WHERE type = ? AND consolidated = 0",
+            (MemoryType.EPISODIC.value,)
+        ).fetchall()
+
+    memories = [_row_to_memory(row) for row in rows]
+    if len(memories) < min_cluster_size:
+        return []
+
+    tag_sets = [set(t.lower() for t in m.tags) for m in memories]
+    n = len(memories)
+
+    parent = list(range(n))
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(x: int, y: int) -> None:
+        parent[find(x)] = find(y)
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            if len(tag_sets[i] & tag_sets[j]) >= min_shared_tags:
+                union(i, j)
+
+    components: dict[int, list[int]] = defaultdict(list)
+    for i in range(n):
+        components[find(i)].append(i)
+
+    return [
+        [memories[i] for i in indices]
+        for indices in components.values()
+        if len(indices) >= min_cluster_size
+    ]
 
 
 def consolidate(episodic_ids: list[str], name: str, description: str, content: str, tags: list[str]) -> Memory:
